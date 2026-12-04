@@ -56,7 +56,7 @@ async function collectStopGpsSamples(){
  accepted.forEach(p=>{let weight=1/Math.pow(Math.max(p.accuracy,3),2);totalWeight+=weight;latitude+=p.latitude*weight;longitude+=p.longitude*weight;weightedAccuracy+=p.accuracy*weight});
  return {latitude:latitude/totalWeight,longitude:longitude/totalWeight,accuracy:weightedAccuracy/totalWeight,sampleCount:accepted.length,totalSamples:samples.length,bestAccuracy};
 }
-async function snapStudentStopToRoad(latitude,longitude){
+async function snapStopToRoad(latitude,longitude){
  let controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
  try{
   let url="https://router.project-osrm.org/nearest/v1/driving/"+longitude+","+latitude+"?number=1";
@@ -77,9 +77,9 @@ async function recordStop(type){
   let measured=await collectStopGpsSamples();
   let originalLatitude=measured.latitude,originalLongitude=measured.longitude;
   let latitude=originalLatitude,longitude=originalLongitude,accuracy=measured.accuracy,snapDistance=null,locationMethod="averaged GPS";
-  if(type==="Student Pickup"||type==="Student Drop-off"){
+  if(type==="Student Pickup"||type==="Student Drop-off"||type==="Other Stop"){
    gpsStatus.textContent="🛣️ Checking the nearest mapped road...";
-   try{let snapped=await snapStudentStopToRoad(latitude,longitude);latitude=snapped.latitude;longitude=snapped.longitude;snapDistance=snapped.distance;locationMethod="averaged GPS + road snap"}
+   try{let snapped=await snapStopToRoad(latitude,longitude);latitude=snapped.latitude;longitude=snapped.longitude;snapDistance=snapped.distance;locationMethod="averaged GPS + road snap"}
    catch(e){locationMethod="averaged GPS (road snap unavailable)";}
   }
   let s={number:currentStops.length+1,type:type,latitude:latitude,longitude:longitude,accuracy:accuracy,originalLatitude:originalLatitude,originalLongitude:originalLongitude,locationMethod:locationMethod,snapDistance:snapDistance,gpsSampleCount:measured.sampleCount,gpsTotalSamples:measured.totalSamples,name:type+" "+(currentStops.length+1)};
