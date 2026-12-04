@@ -74,18 +74,25 @@ async function recordStop(type){
  if(!navigator.geolocation){alert("GPS unavailable.");return}
  recordingStopInProgress=true;gpsStatus.textContent="📍 Collecting GPS readings while the bus is stopped...";
  try{
-  let measured=await collectStopGpsSamples();
-  let originalLatitude=measured.latitude,originalLongitude=measured.longitude;
-  let latitude=originalLatitude,longitude=originalLongitude,accuracy=measured.accuracy,snapDistance=null,locationMethod="averaged GPS";
-  if(type==="Student Pickup"||type==="Student Drop-off"||type==="Other Stop"){
-   gpsStatus.textContent="🛣️ Checking the nearest mapped road...";
-   try{let snapped=await snapStopToRoad(latitude,longitude);latitude=snapped.latitude;longitude=snapped.longitude;snapDistance=snapped.distance;locationMethod="averaged GPS + road snap"}
-   catch(e){locationMethod="averaged GPS (road snap unavailable)";}
+  let measured,latitude,longitude,accuracy,originalLatitude,originalLongitude,snapDistance=null,locationMethod;
+  if(type==="School"){
+   gpsStatus.textContent="📍 Getting a fresh GPS location for the school...";
+   let p=await getGpsReading();
+   latitude=p.coords.latitude;longitude=p.coords.longitude;accuracy=p.coords.accuracy;
+   originalLatitude=latitude;originalLongitude=longitude;locationMethod="single fresh GPS reading";
+  }else{
+   measured=await collectStopGpsSamples();
+   originalLatitude=measured.latitude;originalLongitude=measured.longitude;
+   latitude=originalLatitude;longitude=originalLongitude;accuracy=measured.accuracy;locationMethod="averaged GPS";
+   if(type==="Student Pickup"||type==="Student Drop-off"||type==="Other Stop"){
+    gpsStatus.textContent="🛣️ Checking the nearest mapped road...";
+    try{let snapped=await snapStopToRoad(latitude,longitude);latitude=snapped.latitude;longitude=snapped.longitude;snapDistance=snapped.distance;locationMethod="averaged GPS + road snap"}
+    catch(e){locationMethod="averaged GPS (road snap unavailable)";}
+   }
   }
-  let s={number:currentStops.length+1,type:type,latitude:latitude,longitude:longitude,accuracy:accuracy,originalLatitude:originalLatitude,originalLongitude:originalLongitude,locationMethod:locationMethod,snapDistance:snapDistance,gpsSampleCount:measured.sampleCount,gpsTotalSamples:measured.totalSamples,name:type+" "+(currentStops.length+1)};
+  let s={number:currentStops.length+1,type:type,latitude:latitude,longitude:longitude,accuracy:accuracy,originalLatitude:originalLatitude,originalLongitude:originalLongitude,locationMethod:locationMethod,snapDistance:snapDistance,gpsSampleCount:measured?measured.sampleCount:1,gpsTotalSamples:measured?measured.totalSamples:1,name:type+" "+(currentStops.length+1)};
   currentStops.push(s);displayStops();
-  let detail=type==="School"?"averaged GPS; no road snapping":locationMethod;
-  gpsStatus.textContent="✅ "+type+" recorded using "+detail+" ("+measured.sampleCount+" good readings).";
+  gpsStatus.textContent="✅ "+type+" recorded using "+locationMethod+(measured?" ("+measured.sampleCount+" good readings).":" ("+Math.round(accuracy)+"m reported accuracy).");
  }catch(e){alert("Could not get GPS location.\n\n"+e.message);gpsStatus.textContent="❌ GPS recording failed."}
  finally{recordingStopInProgress=false}
 }
