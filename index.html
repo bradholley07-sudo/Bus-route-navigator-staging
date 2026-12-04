@@ -38,7 +38,57 @@ function openBuilder(mode){currentMode=mode;currentStops=[];currentBuilderBus=nu
 function loadBuilderBusChoices(){builderBusSelect.innerHTML="";let buses=JSON.parse(localStorage.getItem("busList")||"[]");if(!buses.length){builderBusSelect.innerHTML="<option value=\"\">No buses added yet — use Administration first</option>";builderBusStatus.textContent="⚠️ Add a bus in Administration before building a route.";return}builderBusSelect.innerHTML="<option value=\"\">Select a bus...</option>";buses.forEach(b=>{let o=document.createElement("option");o.value=b.id;o.textContent=b.number;builderBusSelect.appendChild(o)});builderBusChanged()}
 function builderBusChanged(){let id=Number(builderBusSelect.value);let buses=JSON.parse(localStorage.getItem("busList")||"[]");currentBuilderBus=buses.find(b=>b.id===id)||null;if(currentBuilderBus)builderBusStatus.textContent="🚌 Building "+currentMode+" Route for Bus "+currentBuilderBus.number+".";else builderBusStatus.textContent="Choose the bus this route belongs to."}
 function startGPS(){if(!navigator.geolocation){gpsStatus.textContent="❌ GPS unavailable.";return}navigator.geolocation.getCurrentPosition(p=>gpsStatus.textContent="📍 GPS active: "+p.coords.latitude.toFixed(6)+", "+p.coords.longitude.toFixed(6),e=>gpsStatus.textContent="⚠️ GPS unavailable. "+e.message,{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
-function recordStop(type){if(!currentBuilderBus){alert("Please select a bus before recording route stops.");return}if(!navigator.geolocation){alert("GPS unavailable.");return}gpsStatus.textContent="📍 Getting precise GPS location...";navigator.geolocation.getCurrentPosition(p=>{let s={number:currentStops.length+1,type:type,latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,name:type+" "+(currentStops.length+1)};currentStops.push(s);displayStops();gpsStatus.textContent="✅ "+type+" recorded at GPS location."},e=>{alert("Could not get GPS location.\n\n"+e.message);gpsStatus.textContent="❌ GPS recording failed."},{enableHighAccuracy:true,timeout:15000,maximumAge:0})}
+let recordingStopInProgress=false;
+function getGpsReading(){return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:5000,maximumAge:0}))}
+function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+async function collectStopGpsSamples(){
+ let samples=[],errors=[];
+ for(let i=0;i<5;i++){
+  try{let p=await getGpsReading();if(Number.isFinite(p.coords.latitude)&&Number.isFinite(p.coords.longitude)&&Number.isFinite(p.coords.accuracy))samples.push({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy})}
+  catch(e){errors.push(e)}
+  if(i<4)await wait(700);
+ }
+ if(!samples.length)throw(errors[0]||new Error("No usable GPS readings were received."));
+ let bestAccuracy=Math.min(...samples.map(p=>p.accuracy));
+ let accepted=samples.filter(p=>p.accuracy<=Math.max(bestAccuracy*2,bestAccuracy+8));
+ if(!accepted.length)accepted=[samples.reduce((a,b)=>a.accuracy<b.accuracy?a:b)];
+ let totalWeight=0,latitude=0,longitude=0,weightedAccuracy=0;
+ accepted.forEach(p=>{let weight=1/Math.pow(Math.max(p.accuracy,3),2);totalWeight+=weight;latitude+=p.latitude*weight;longitude+=p.longitude*weight;weightedAccuracy+=p.accuracy*weight});
+ return {latitude:latitude/totalWeight,longitude:longitude/totalWeight,accuracy:weightedAccuracy/totalWeight,sampleCount:accepted.length,totalSamples:samples.length,bestAccuracy};
+}
+async function snapStudentStopToRoad(latitude,longitude){
+ let controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
+ try{
+  let url="https://router.project-osrm.org/nearest/v1/driving/"+longitude+","+latitude+"?number=1";
+  let response=await fetch(url,{signal:controller.signal});
+  if(!response.ok)throw new Error("Road lookup unavailable");
+  let data=await response.json(),waypoint=data.waypoints&&data.waypoints[0];
+  if(data.code!=="Ok"||!waypoint||!Array.isArray(waypoint.location)||!Number.isFinite(waypoint.distance))throw new Error("No suitable road match");
+  if(waypoint.distance>25)throw new Error("Nearest road is too far away");
+  return {latitude:waypoint.location[1],longitude:waypoint.location[0],distance:waypoint.distance};
+ }finally{clearTimeout(timer)}
+}
+async function recordStop(type){
+ if(recordingStopInProgress)return;
+ if(!currentBuilderBus){alert("Please select a bus before recording route stops.");return}
+ if(!navigator.geolocation){alert("GPS unavailable.");return}
+ recordingStopInProgress=true;gpsStatus.textContent="📍 Collecting GPS readings while the bus is stopped...";
+ try{
+  let measured=await collectStopGpsSamples();
+  let originalLatitude=measured.latitude,originalLongitude=measured.longitude;
+  let latitude=originalLatitude,longitude=originalLongitude,accuracy=measured.accuracy,snapDistance=null,locationMethod="averaged GPS";
+  if(type==="Student Pickup"||type==="Student Drop-off"){
+   gpsStatus.textContent="🛣️ Checking the nearest mapped road...";
+   try{let snapped=await snapStudentStopToRoad(latitude,longitude);latitude=snapped.latitude;longitude=snapped.longitude;snapDistance=snapped.distance;locationMethod="averaged GPS + road snap"}
+   catch(e){locationMethod="averaged GPS (road snap unavailable)";}
+  }
+  let s={number:currentStops.length+1,type:type,latitude:latitude,longitude:longitude,accuracy:accuracy,originalLatitude:originalLatitude,originalLongitude:originalLongitude,locationMethod:locationMethod,snapDistance:snapDistance,gpsSampleCount:measured.sampleCount,gpsTotalSamples:measured.totalSamples,name:type+" "+(currentStops.length+1)};
+  currentStops.push(s);displayStops();
+  let detail=type==="School"?"averaged GPS; no road snapping":locationMethod;
+  gpsStatus.textContent="✅ "+type+" recorded using "+detail+" ("+measured.sampleCount+" good readings).";
+ }catch(e){alert("Could not get GPS location.\n\n"+e.message);gpsStatus.textContent="❌ GPS recording failed."}
+ finally{recordingStopInProgress=false}
+}
 function displayStops(){stopList.innerHTML="<h3>Stops Recorded</h3><p><small>Tap a stop name to edit it.</small></p>";currentStops.forEach((s,i)=>{stopList.innerHTML+="<div class='stop'><strong>"+s.number+".</strong><input value=\""+s.name.replace(/&/g,"&amp;").replace(/\"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+"\" onchange=\"renameStop("+i+",this.value)\" aria-label=\"Stop "+s.number+" name\"><small>Type: "+s.type+"<br>GPS: "+s.latitude.toFixed(6)+", "+s.longitude.toFixed(6)+"<br>Accuracy: "+Math.round(s.accuracy)+" meters</small></div>"})}
 function renameStop(index,name){name=name.trim();if(!name){alert("Please enter a stop name.");displayStops();return}currentStops[index].name=name;displayStops()}
 function saveRoute(){if(!currentBuilderBus){alert("Please select a bus before saving this route.");return}let n=routeName.value.trim();if(!n){alert("Please enter a route name.");return}if(!currentStops.length){alert("Please record at least one stop.");return}let routes=JSON.parse(localStorage.getItem("busRoutes")||"[]");routes.push({id:Date.now(),name:n,mode:currentMode,busId:currentBuilderBus.id,busNumber:currentBuilderBus.number,stops:currentStops});localStorage.setItem("busRoutes",JSON.stringify(routes));alert(currentMode+" route saved for Bus "+currentBuilderBus.number+" with "+currentStops.length+" stops.");goHome()}
