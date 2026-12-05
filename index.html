@@ -186,8 +186,8 @@ function populateRegularRoutes(){
  routes.filter(r=>Number(r.busId)===busId||!r.busId).forEach(r=>{const option=document.createElement("option");option.value=String(r.id);option.textContent=r.name+" — "+r.mode+(r.busId?"":" (older unassigned route)");routeChoice.appendChild(option)});
  if(!routeChoice.options.length){const option=document.createElement("option");option.value="";option.textContent="No routes saved for this bus";routeChoice.appendChild(option)}
 }
-function toggleRouteDiagnostics(){previewDiagnosticsOn=!previewDiagnosticsOn;previewSelectedRoute(previewRole)}
-function previewSelectedRoute(role){
+function toggleRouteDiagnostics(){previewDiagnosticsOn=!previewDiagnosticsOn;previewSelectedRoute(previewRole,true)}
+function previewSelectedRoute(role,keepDiagnostics=false){
  previewRole=role;
  const routeChoice=role==="regular"?document.getElementById("regularRouteChoice"):document.getElementById("routeSelect");
  const id=Number(routeChoice?.value);
@@ -198,7 +198,7 @@ function previewSelectedRoute(role){
  hideAll();document.getElementById("routePreviewSection").classList.remove("hidden");
  document.getElementById("routePreviewTitle").textContent=(role==="regular"?"Regular Driver":"Substitute Driver")+" — "+previewRoute.name;
  document.getElementById("routePreviewSummary").textContent="Bus "+(previewRoute.busNumber||"Unassigned")+" • "+previewRoute.mode+" • "+(previewRoute.stops||[]).length+" stops"+(role==="regular"?" • stop names editable":" • view only");
- previewDiagnosticsOn=false;
+ if(!keepDiagnostics)previewDiagnosticsOn=false;
  const diagnosticToggle=document.getElementById("routeDiagnosticToggle");
  diagnosticToggle.classList.toggle("hidden",role!=="regular");
  diagnosticToggle.textContent="🔎 Show GPS correction diagnostics";
