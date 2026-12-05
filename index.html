@@ -22,14 +22,14 @@
 </section>
 <section id="builder" class="hidden"><div class="card"><h2 id="builderTitle">Route Builder</h2><label>1. Select Bus</label><select id="builderBusSelect" onchange="builderBusChanged()"></select><div class="status" id="builderBusStatus">Choose the bus this route belongs to.</div><div class="status" id="gpsStatus">📍 GPS has not been activated.</div><label>Route Name</label><input id="routeName" placeholder="Example: Route 12"><h3>Add Official Route Stop</h3><p>Only press a button when the bus is actually at an official route stop.</p><button class="pickup" onclick="recordStop('Student Pickup')">🟢 Student Pickup</button><button class="dropoff" onclick="recordStop('Student Drop-off')">🟠 Student Drop-off</button><button class="school" onclick="recordStop('School')">🟣 School</button><button class="other" onclick="recordStop('Other Stop')">⚪ Other Stop</button><div id="stopList"></div><button onclick="saveRoute()">💾 Save Route</button><button class="secondary" onclick="goHome()">← Back</button></div></section>
 <section id="substitute" class="hidden"><div class="card"><h2>🚍 Substitute Driver</h2><label>1. Select Bus</label><select id="busSelect" onchange="loadTripChoices()"></select><label>2. Select Trip / Route</label><select id="routeSelect"></select><button class="secondary" onclick="previewSelectedRoute('substitute')">🗺️ Preview Route Map</button><button onclick="startNavigation()">▶️ Start Navigation</button><button class="secondary" onclick="goHome()">← Back</button></div><div id="navigationPanel" class="card hidden"><div class="big-number" id="stopCounter">1</div><h2 id="nextStop">Next Stop</h2><div class="status" id="navigationStatus">Waiting for GPS...</div><button class="danger" onclick="simulateArrival()">🧪 TEST: Simulate Arrival</button><div id="missedStopReview" class="status hidden" aria-live="polite"></div></div></section>
-<section id="routePreviewSection" class="hidden"><div class="card"><h2 id="routePreviewTitle">Route Preview</h2><div class="status" id="routePreviewSummary"></div><div id="routePreviewStatus" class="status">Map preview shows saved stops connected in sequence.</div><div id="routePreviewMap" class="hidden"></div><div id="routePreviewStopList" class="hidden"></div><button id="routePreviewStartButton" class="hidden" onclick="startPreviewRoute()">▶️ Start This Route</button><button id="routePreviewBackButton" class="secondary" onclick="backFromPreview()">← Back</button></div></section>
+<section id="routePreviewSection" class="hidden"><div class="card"><h2 id="routePreviewTitle">Route Preview</h2><div class="status" id="routePreviewSummary"></div><div id="routePreviewStatus" class="status">Map preview shows saved stops connected in sequence.</div><button id="routeDiagnosticToggle" class="secondary hidden" onclick="toggleRouteDiagnostics()">🔎 Show GPS correction diagnostics</button><div id="routePreviewMap" class="hidden"></div><div id="routePreviewStopList" class="hidden"></div><button id="routePreviewStartButton" class="hidden" onclick="startPreviewRoute()">▶️ Start This Route</button><button id="routePreviewBackButton" class="secondary" onclick="backFromPreview()">← Back</button></div></section>
 <section id="routeHistory" class="hidden"><div class="card"><h2>🗺️ Route History</h2><p>Select a completed trip to view its GPS track and stops.</p><div id="tripHistoryList"></div><button class="secondary" onclick="goHome()">← Back</button></div></section>
 <section id="tripMapSection" class="hidden"><div class="card"><h2 id="tripMapTitle">Trip Map</h2><div id="tripMapSummary" class="status"></div><div id="mapLoadStatus" role="status">Preparing map…</div><div id="routeMap"></div><p><small>Blue line: recorded GPS track. Green markers: scheduled stops. Red markers: possible missed or uncertain stops.</small></p><button class="secondary" onclick="openRouteHistory()">← Back to Route History</button><button class="secondary" onclick="goHome()">Home</button></div></section>
 <section id="admin" class="hidden"><div class="card"><h2>📊 Administration</h2><h3>🚌 Bus Management</h3><p>Add the buses that your transportation department uses. They will automatically appear in the Route Builder and Substitute Driver bus lists.</p><label>Bus Number</label><input id="busNumberInput" placeholder="Example: 102"><button onclick="addBus()">➕ Add Bus</button><div id="adminBuses"></div><h3>🗺️ Saved Routes</h3><div id="adminRoutes"></div><button class="secondary" onclick="goHome()">← Back</button></div></section>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-let previewRole="regular",previewRoute=null,previewMapInstance=null,previewBusId=null;
+let previewRole="regular",previewRoute=null,previewMapInstance=null,previewBusId=null,previewDiagnosticsOn=false;
 let currentMode="",currentStops=[],currentRoute=null,currentStopIndex=0,watchId=null,navigationState=null,currentBuilderBus=null,possibleMissedStops=[],currentTrip=null,routeMapInstance=null,lastTripSaveAt=0,pendingTripSaveTimer=null;
 const CLOSE_STOP_THRESHOLD=20;
 function hideAll(){document.querySelectorAll("section").forEach(s=>s.classList.add("hidden"))}
@@ -186,6 +186,7 @@ function populateRegularRoutes(){
  routes.filter(r=>Number(r.busId)===busId||!r.busId).forEach(r=>{const option=document.createElement("option");option.value=String(r.id);option.textContent=r.name+" — "+r.mode+(r.busId?"":" (older unassigned route)");routeChoice.appendChild(option)});
  if(!routeChoice.options.length){const option=document.createElement("option");option.value="";option.textContent="No routes saved for this bus";routeChoice.appendChild(option)}
 }
+function toggleRouteDiagnostics(){previewDiagnosticsOn=!previewDiagnosticsOn;previewSelectedRoute(previewRole)}
 function previewSelectedRoute(role){
  previewRole=role;
  const routeChoice=role==="regular"?document.getElementById("regularRouteChoice"):document.getElementById("routeSelect");
@@ -197,6 +198,10 @@ function previewSelectedRoute(role){
  hideAll();document.getElementById("routePreviewSection").classList.remove("hidden");
  document.getElementById("routePreviewTitle").textContent=(role==="regular"?"Regular Driver":"Substitute Driver")+" — "+previewRoute.name;
  document.getElementById("routePreviewSummary").textContent="Bus "+(previewRoute.busNumber||"Unassigned")+" • "+previewRoute.mode+" • "+(previewRoute.stops||[]).length+" stops"+(role==="regular"?" • stop names editable":" • view only");
+ previewDiagnosticsOn=false;
+ const diagnosticToggle=document.getElementById("routeDiagnosticToggle");
+ diagnosticToggle.classList.toggle("hidden",role!=="regular");
+ diagnosticToggle.textContent="🔎 Show GPS correction diagnostics";
  document.getElementById("routePreviewStatus").textContent="Preview connects saved stop locations with straight lines—not actual road directions.";
  document.getElementById("routePreviewStopList").innerHTML=(previewRoute.stops||[]).map((s,i)=>"<div class='preview-stop'><strong>"+(i+1)+". "+escapeHTML(s.name||s.type)+"</strong><br><small>"+escapeHTML(s.type||"Stop")+(role==="regular"?" • Tap map marker to rename":"")+"</small></div>").join("");
  document.getElementById("routePreviewStopList").classList.remove("hidden");
@@ -231,13 +236,29 @@ function previewSelectedRoute(role){
    }else{
     status.textContent="No completed GPS recording found for this route yet. Showing its saved stop.";
    }
+   let diagnosticCount=0;
    valid.forEach(({s,i,lat,lng})=>{
     const marker=L.marker([lat,lng]).addTo(previewMapInstance);
     mapBounds.push([lat,lng]);
     const safeName=escapeHTML(s.name||s.type||"Stop");
-    const popup=role==="regular"?"<b>Stop "+(i+1)+": "+safeName+"</b><br>"+escapeHTML(s.type||"Stop")+"<br><input id='previewStopName' value='"+safeName.replace(/'/g,"&#39;")+"' placeholder='Stop name'><button onclick='savePreviewStopName("+i+")'>Save Name</button>":"<b>Stop "+(i+1)+": "+safeName+"</b><br>"+escapeHTML(s.type||"Stop");
+    let correctionInfo="";
+    if(previewDiagnosticsOn&&Number.isFinite(Number(s.originalLatitude))&&Number.isFinite(Number(s.originalLongitude))){
+     const rawLat=Number(s.originalLatitude),rawLng=Number(s.originalLongitude);
+     if(rawLat>=-90&&rawLat<=90&&rawLng>=-180&&rawLng<=180){
+      const rawPoint=[rawLat,rawLng],savedPoint=[lat,lng],movedMeters=previewMapInstance.distance(rawPoint,savedPoint);
+      L.circleMarker(rawPoint,{radius:7,color:"#1d4ed8",weight:3,fillColor:"#60a5fa",fillOpacity:.9}).addTo(previewMapInstance).bindPopup("Stop "+(i+1)+" original GPS position");
+      if(movedMeters>0.5)L.polyline([rawPoint,savedPoint],{color:"#f59e0b",weight:3,dashArray:"5 5",opacity:.95}).addTo(previewMapInstance);
+      mapBounds.push(rawPoint);diagnosticCount++;
+      correctionInfo="<br><b>GPS correction:</b> "+movedMeters.toFixed(1)+" m"+(s.snapDistance!==null&&s.snapDistance!==undefined?"<br><b>Road snap distance:</b> "+Number(s.snapDistance).toFixed(1)+" m":"");
+     }
+    }
+    const popup=role==="regular"?"<b>Stop "+(i+1)+": "+safeName+"</b><br>"+escapeHTML(s.type||"Stop")+correctionInfo+"<br><input id='previewStopName' value='"+safeName.replace(/'/g,"&#39;")+"' placeholder='Stop name'><button onclick='savePreviewStopName("+i+")'>Save Name</button>":"<b>Stop "+(i+1)+": "+safeName+"</b><br>"+escapeHTML(s.type||"Stop")+correctionInfo;
     marker.bindPopup(popup);
    });
+   if(previewDiagnosticsOn){
+    status.textContent="GPS diagnostics: blue circles show original GPS positions; blue pins show saved positions; orange dashed lines show the correction. "+diagnosticCount+" stops have original coordinates.";
+    diagnosticToggle.textContent="✖ Hide GPS correction diagnostics";
+   }
    if(mapBounds.length>1)previewMapInstance.fitBounds(L.latLngBounds(mapBounds),{padding:[30,30]});
    else if(mapBounds.length===1)previewMapInstance.setView(mapBounds[0],16);
    else previewMapInstance.setView([33.5,-86.8],6);
