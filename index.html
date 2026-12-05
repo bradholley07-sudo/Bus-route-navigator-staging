@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f2f4f7;color:#17202a}header{background:#17202a;color:white;padding:20px;text-align:center}header h1{margin:0;font-size:25px}.container{max-width:650px;margin:auto;padding:18px}.card{background:white;border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 3px 12px rgba(0,0,0,.08)}button{width:100%;border:0;border-radius:12px;padding:16px;margin:7px 0;font-size:17px;font-weight:600;background:#2563eb;color:white}.mode-button{background:#0f766e}.secondary{background:#64748b}.pickup{background:#16803c}.dropoff{background:#c2410c}.school{background:#7c3aed}.other{background:#475569}.danger{background:#b91c1c}.confirm{background:#0f766e}.hidden{display:none}.stop{border-left:5px solid #2563eb;padding:10px;margin:8px 0;background:#f8fafc;border-radius:8px}.status{background:#eef2ff;padding:12px;border-radius:10px;margin:10px 0;font-size:14px}.big-number{font-size:42px;font-weight:700;text-align:center}input,select{width:100%;padding:14px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;margin:6px 0 12px}
-#routeMap{height:65vh;min-height:380px;width:100%;border-radius:12px;z-index:1;background:#e5e7eb}.history-item{border-left:5px solid #0f766e;padding:12px;margin:10px 0;background:#f8fafc;border-radius:8px}#mapLoadStatus{margin:8px 0;padding:10px;background:#eef2ff;border-radius:8px;font-size:14px}#routePreviewMap{height:58vh;min-height:360px;width:100%;border-radius:12px;background:#e5e7eb;z-index:1}.preview-stop{border-left:5px solid #2563eb;padding:10px;margin:8px 0;background:#f8fafc;border-radius:8px}
+#routeMap{height:65vh;min-height:380px;width:100%;border-radius:12px;z-index:1;background:#e5e7eb}.history-item{border-left:5px solid #0f766e;padding:12px;margin:10px 0;background:#f8fafc;border-radius:8px}#mapLoadStatus{margin:8px 0;padding:10px;background:#eef2ff;border-radius:8px;font-size:14px}#routePreviewMap{height:58vh;min-height:360px;width:100%;border-radius:12px;background:#e5e7eb;z-index:1}.drag-stop-pin{width:44px;height:58px;position:relative;display:flex;align-items:flex-start;justify-content:center;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}.drag-stop-pin:before{content:"";position:absolute;left:5px;top:1px;width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#dc2626;border:3px solid white;box-shadow:0 0 0 2px #991b1b}.drag-stop-pin span{position:relative;z-index:1;margin-top:7px;color:white;font-size:19px;font-weight:800;line-height:22px;text-shadow:0 1px 2px #7f1d1d;pointer-events:none}.preview-stop{border-left:5px solid #2563eb;padding:10px;margin:8px 0;background:#f8fafc;border-radius:8px}
 </style>
 </head>
 <body>
@@ -237,9 +237,9 @@ function previewSelectedRoute(role,keepDiagnostics=false){
    }else{
     status.textContent="No completed GPS recording found for this route yet. Showing its saved stop.";
    }
-   let diagnosticCount=0;
+   let diagnosticCount=0;previewPinMarkers=[];
    valid.forEach(({s,i,lat,lng})=>{
-    const marker=L.marker([lat,lng],{draggable:previewPinEditMode&&role==="regular"}).addTo(previewMapInstance);previewPinMarkers[i]=marker;
+    const marker=L.marker([lat,lng],{draggable:previewPinEditMode&&role==="regular"}).addTo(previewMapInstance);marker._normalStopIcon=marker.options.icon;previewPinMarkers[i]=marker;
     mapBounds.push([lat,lng]);
     const safeName=escapeHTML(s.name||s.type||"Stop");
     let correctionInfo="";
@@ -269,17 +269,19 @@ function previewSelectedRoute(role,keepDiagnostics=false){
 function togglePreviewPinEditing(){
  if(previewRole!=="regular"||!previewRoute)return;
  previewPinEditMode=!previewPinEditMode;
- previewPinMarkers.forEach(m=>{if(m){if(previewPinEditMode)m.dragging.enable();else m.dragging.disable()}});
+ previewPinMarkers.forEach(m=>{if(m){if(previewPinEditMode){m.setIcon(L.divIcon({className:"",html:"<div class='drag-stop-pin'><span>↕</span></div>",iconSize:[44,58],iconAnchor:[22,56],popupAnchor:[0,-54]}));m.dragging.enable()}else{m.dragging.disable();if(m._normalStopIcon)m.setIcon(m._normalStopIcon)}}});
  document.getElementById("routePinEditActions").classList.toggle("hidden",!previewPinEditMode);
  document.getElementById("routePinEditToggle").textContent=previewPinEditMode?"📍 Pin editing enabled":"📍 Edit Stop Locations";
  document.getElementById("routePreviewStatus").textContent=previewPinEditMode?"Drag any blue stop pin to its correct bus stopping location, then choose Save Pin Locations or Cancel. Stop order will not change.":"Pin editing is off.";
 }
 function savePreviewPinEdits(){
  if(previewRole!=="regular"||!previewRoute||!previewPinEditMode)return;
+ const savedMapCenter=previewMapInstance?previewMapInstance.getCenter():null;
+ const savedMapZoom=previewMapInstance?previewMapInstance.getZoom():null;
  const routes=JSON.parse(localStorage.getItem("busRoutes")||"[]"),route=routes.find(r=>Number(r.id)===Number(previewRoute.id));
  if(!route){alert("Route not found. Reopen the preview.");return}
  previewPinMarkers.forEach((marker,index)=>{if(marker&&route.stops[index]){const p=marker.getLatLng();route.stops[index].latitude=p.lat;route.stops[index].longitude=p.lng;route.stops[index].manuallyAdjusted=true;route.stops[index].manualAdjustedAt=new Date().toISOString()}});
- localStorage.setItem("busRoutes",JSON.stringify(routes));previewRoute=route;previewPinEditMode=false;previewSelectedRoute("regular");document.getElementById("routePreviewStatus").textContent="✅ Stop locations saved. Stop sequence was not changed.";
+ localStorage.setItem("busRoutes",JSON.stringify(routes));previewRoute=route;previewPinEditMode=false;previewSelectedRoute("regular");if(previewMapInstance&&savedMapCenter&&Number.isFinite(savedMapZoom))previewMapInstance.setView(savedMapCenter,savedMapZoom);document.getElementById("routePreviewStatus").textContent="✅ Stop locations saved. Map view preserved. Stop sequence was not changed.";
 }
 function cancelPreviewPinEdits(){if(previewRoute){previewPinEditMode=false;previewSelectedRoute("regular")}}
 function savePreviewStopName(index){
