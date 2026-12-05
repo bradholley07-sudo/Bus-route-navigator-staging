@@ -286,12 +286,16 @@ function savePreviewPinEdits(){
 function cancelPreviewPinEdits(){if(previewRoute){previewPinEditMode=false;previewSelectedRoute("regular")}}
 function savePreviewStopName(index){
  if(previewRole!=="regular"||!previewRoute)return;
+ const savedMapCenter=previewMapInstance?previewMapInstance.getCenter():null;
+ const savedMapZoom=previewMapInstance?previewMapInstance.getZoom():null;
  const input=document.getElementById("previewStopName"),name=input?.value?.trim();
  if(!name){alert("Enter a stop name.");return}
  const routes=JSON.parse(localStorage.getItem("busRoutes")||"[]");
  const route=routes.find(r=>Number(r.id)===Number(previewRoute.id));
  if(!route||!route.stops||!route.stops[index]){alert("That stop could not be found. Please reopen the route preview.");return}
  route.stops[index].name=name;localStorage.setItem("busRoutes",JSON.stringify(routes));previewRoute=route;previewSelectedRoute("regular");
+ if(previewMapInstance&&savedMapCenter&&Number.isFinite(savedMapZoom))previewMapInstance.setView(savedMapCenter,savedMapZoom);
+ document.getElementById("routePreviewStatus").textContent="✅ Stop name saved. Map view preserved.";
 }
 function startPreviewRoute(){
  if(!previewRoute){alert("Please preview a route first.");return}
