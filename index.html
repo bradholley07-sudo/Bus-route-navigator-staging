@@ -27,8 +27,7 @@
 <section id="tripMapSection" class="hidden"><div class="card"><h2 id="tripMapTitle">Trip Map</h2><div id="tripMapSummary" class="status"></div><div id="mapLoadStatus" role="status">Preparing map…</div><div id="routeMap"></div><p><small>Blue line: recorded GPS track. Green markers: scheduled stops. Red markers: possible missed or uncertain stops.</small></p><button class="secondary" onclick="openRouteHistory()">← Back to Route History</button><button class="secondary" onclick="goHome()">Home</button></div></section>
 <section id="admin" class="hidden"><div class="card"><h2>📊 Administration</h2><h3>🚌 Bus Management</h3><p>Add the buses that your transportation department uses. They will automatically appear in the Route Builder and Substitute Driver bus lists.</p><label>Bus Number</label><input id="busNumberInput" placeholder="Example: 102"><button onclick="addBus()">➕ Add Bus</button><div id="adminBuses"></div><h3>🗺️ Saved Routes</h3><div id="adminRoutes"></div><button class="secondary" onclick="goHome()">← Back</button></div></section>
 </div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">populateHomeBusChoices();
-</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 let previewRole="regular",previewRoute=null,previewMapInstance=null,previewBusId=null,previewDiagnosticsOn=false,previewPinEditMode=false,previewPinMarkers=[],builderHeading=null,builderHeadingWatchId=null;
 let selectedBusId=null,selectedDriverRole="",currentMode="",currentStops=[],currentRoute=null,currentStopIndex=0,watchId=null,navigationState=null,currentBuilderBus=null,possibleMissedStops=[],currentTrip=null,routeMapInstance=null,lastTripSaveAt=0,pendingTripSaveTimer=null;
@@ -325,6 +324,7 @@ function addBus(){let input=busNumberInput.value.trim();if(!input){alert("Please
 function removeBus(id){let buses=JSON.parse(localStorage.getItem("busList")||"[]");buses=buses.filter(b=>b.id!==id);localStorage.setItem("busList",JSON.stringify(buses));displayAdminBuses()}
 function displayAdminBuses(){let buses=JSON.parse(localStorage.getItem("busList")||"[]");adminBuses.innerHTML=buses.length?buses.map(b=>"<div class='stop'><strong>🚌 "+b.number+"</strong><button class='danger' onclick='removeBus("+b.id+")'>Remove Bus</button></div>").join(""):"<p>No buses have been added yet.</p>"}
 function displayAdminRoutes(){let routes=JSON.parse(localStorage.getItem("busRoutes")||"[]");adminRoutes.innerHTML=routes.length?routes.map(r=>"<div class='stop'><strong>"+r.name+"</strong><br>"+r.mode+" Route"+(r.busNumber?"<br>🚌 Bus "+r.busNumber:"<br>⚠️ Unassigned / older route")+"<br>"+r.stops.length+" stops</div>").join(""):"<p>No routes have been created.</p>"}
+populateHomeBusChoices();
 </script>
 </body>
 </html>
